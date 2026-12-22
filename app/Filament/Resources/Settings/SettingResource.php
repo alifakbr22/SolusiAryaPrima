@@ -30,7 +30,7 @@ class SettingResource extends Resource
 
     public static function canCreate(): bool
     {
-        return Setting::count() === 0;
+        return parent::canCreate() && Setting::count() === 0;
     }
 
     public static function form(Schema $schema): Schema

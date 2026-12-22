@@ -35,8 +35,17 @@ class ManageHeroBanner extends Page implements HasForms
 
     public ?array $data = [];
 
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return (bool) $user?->is_active && (bool) $user?->can('manage_hero_banner');
+    }
+
     public function mount(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         $setting = Setting::first();
 
         if ($setting) {
@@ -82,6 +91,8 @@ class ManageHeroBanner extends Page implements HasForms
 
     public function save(): void
     {
+        abort_unless(static::canAccess(), 403);
+
         try {
             $data = $this->form->getState();
 
