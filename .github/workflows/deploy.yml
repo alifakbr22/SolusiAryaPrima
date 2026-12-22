@@ -12,7 +12,7 @@ jobs:
       contents: read
 
     env:
-      FTP_REMOTE_DIR: ./ # root login: /home/premmiereco/rab.premmiere.co.id
+      FTP_REMOTE_DIR: ./ # pastikan akun FTP mengarah ke folder domain yang benar
       DEPLOY_DIR: deploy/
 
     steps:
@@ -21,6 +21,15 @@ jobs:
         with:
           fetch-depth: 1
 
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3" # samakan dengan versi PHP di cPanel
+          extensions: mbstring, intl, gd, zip, pdo_mysql
+
+      - name: Install dependencies
+        run: composer install --no-dev --prefer-dist --optimize-autoloader --no-interaction
+
       - name: Prepare deploy folder
         shell: bash
         run: |
@@ -28,31 +37,33 @@ jobs:
           rm -rf "$DEPLOY_DIR"
           mkdir -p "$DEPLOY_DIR"
 
-          # Copy isi repo -> DEPLOY_DIR, tapi buang yang ga perlu di production
+          # Awalan "/" = hanya berlaku di root, tidak ikut membuang isi vendor/
           rsync -a \
             --exclude=".git*" \
-            --exclude=".github" \
-            --exclude="node_modules" \
-            --exclude="tests" \
-            --exclude="storage" \
             --exclude=".env" \
-            --exclude="public" \
-            --exclude="database/seeders" \
-            --exclude="database/factories" \
-            --exclude="*.md" \
-            --exclude="*.lock" \
-            --exclude="*.yml" \
-            --exclude="*.yaml" \
-            --exclude="package*.json" \
+            --exclude="/$DEPLOY_DIR" \
+            --exclude="/node_modules" \
+            --exclude="/tests" \
+            --exclude="/storage" \
+            --exclude="/public" \
+            --exclude="/database/factories" \
+            --exclude="/*.md" \
+            --exclude="/*.lock" \
+            --exclude="/*.yml" \
+            --exclude="/*.yaml" \
+            --exclude="/package*.json" \
             ./ "$DEPLOY_DIR"
 
-          # Hamparkan isi public, tapi pakai index.php & .htaccess versi server
+          # Hamparkan isi public, index.php & .htaccess tetap versi server
           if [ -d public ]; then
             rsync -a \
-              --exclude="index.php" \
-              --exclude=".htaccess" \
+              --exclude="/index.php" \
+              --exclude="/.htaccess" \
               public/ "$DEPLOY_DIR"
           fi
+
+      - name: Create migrate flag
+        run: echo "$GITHUB_SHA" > "${DEPLOY_DIR}run_migrate.flag"
 
       - name: Deploy to cPanel (FTP/FTPS)
         uses: SamKirkland/FTP-Deploy-Action@v4.3.5
@@ -61,27 +72,16 @@ jobs:
           username: ${{ secrets.CPANEL_FTP_USERNAME }}
           password: ${{ secrets.CPANEL_FTP_PASSWORD }}
           port: ${{ secrets.CPANEL_FTP_PORT || '21' }}
-          # Kalau FTPS sering putus, set CPANEL_FTP_SECURE=false di Secrets, atau ganti 'ftp' di sini
           protocol: ${{ secrets.CPANEL_FTP_SECURE == 'true' && 'ftps' || 'ftp' }}
           local-dir: ${{ env.DEPLOY_DIR }}
           server-dir: ${{ env.FTP_REMOTE_DIR }}
           log-level: minimal
           exclude: |
             **/.git*
-            **/.github*
+            **/.git*/**
             node_modules/**
             tests/**
             storage/**
             .env
             .htaccess
             index.php
-            database/seeders/**
-            database/factories/**
-            *.md
-            *.lock
-            *.yml
-            *.yaml
-            package*.json
-      - name: Create migrate flag
-        run: |
-          echo "run" > ${{ env.DEPLOY_DIR }}/run_migrate.flag
