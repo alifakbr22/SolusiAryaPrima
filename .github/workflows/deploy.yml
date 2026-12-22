@@ -76,6 +76,7 @@ jobs:
           local-dir: ${{ env.DEPLOY_DIR }}
           server-dir: ${{ env.FTP_REMOTE_DIR }}
           log-level: minimal
+          timeout: 600000
           exclude: |
             **/.git*
             **/.git*/**
